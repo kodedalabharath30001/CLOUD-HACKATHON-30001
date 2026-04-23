@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Rumor Detector | KL University</title>
+  <style>
+    :root {
+      --primary: #4f46e5; --accent: #8b5cf6;
+      --bg: #0f172a; --card: rgba(30,41,59,0.7);
+      --border: rgba(255,255,255,0.08);
+      --text: #f8fafc; --muted: #94a3b8; --subtle: #475569;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family: 'Inter','Segoe UI',sans-serif;
+      background: var(--bg);
+      background-image: radial-gradient(ellipse at 20% 20%, #1e1b4b 0%, transparent 60%),
+                        radial-gradient(ellipse at 80% 80%, #0c1a2e 0%, transparent 60%);
+      color: var(--text); min-height:100vh;
+      display:flex; flex-direction:column; align-items:center;
+      padding: 40px 20px 80px;
+    }
+    .glass {
+      background: var(--card);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 36px;
+      width: 100%; max-width: 700px;
+      box-shadow: 0 32px 64px -16px rgba(0,0,0,0.6);
+    }
+    h1 { font-size:2rem; text-align:center; margin-bottom:8px; }
+    h1 span { background:linear-gradient(135deg,#60a5fa,#a78bfa); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .subtitle { color:var(--muted); text-align:center; margin-bottom:28px; font-size:0.95rem; }
+    .badge-row { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:24px; }
+    .badge {
+      padding:4px 10px; border-radius:20px; font-size:11px; font-weight:600;
+      border:1px solid; letter-spacing:0.5px;
+    }
+    .badge-blue  { border-color:#3b82f6; color:#93c5fd; background:rgba(59,130,246,0.1); }
+    .badge-purple{ border-color:#8b5cf6; color:#c4b5fd; background:rgba(139,92,246,0.1); }
+    .badge-teal  { border-color:#14b8a6; color:#5eead4; background:rgba(20,184,166,0.1); }
+    .badge-green { border-color:#22c55e; color:#86efac; background:rgba(34,197,94,0.1); }
+
+    textarea {
+      width:100%; height:130px;
+      background:rgba(15,23,42,0.8);
+      border:1.5px solid #334155; border-radius:14px;
+      color:#fff; padding:16px; font-size:15px; resize:none; outline:none;
+      transition:border-color 0.2s, box-shadow 0.2s; font-family:inherit;
+    }
+    textarea:focus { border-color:#7c3aed; box-shadow:0 0 0 3px rgba(124,58,237,0.2); }
+
+    .char-count { font-size:11px; color:var(--subtle); text-align:right; margin-top:4px; }
+
+    button#analyze-btn {
+      margin-top:16px; width:100%; padding:15px;
+      background:linear-gradient(135deg,#4f46e5,#7c3aed);
+      color:#fff; border:none; border-radius:12px;
+      font-size:16px; font-weight:700; cursor:pointer; transition:all 0.2s;
+    }
+    button#analyze-btn:hover:not(:disabled) { filter:brightness(1.12); transform:translateY(-1px); }
+    button#analyze-btn:disabled { opacity:0.55; cursor:not-allowed; transform:none; }
+
+    .quick-tests { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+    .qlabel { font-size:11px; color:var(--subtle); }
+    .qbtn {
+      padding:5px 11px; border-radius:6px; border:1px solid #334155;
+      background:#1e293b; color:#94a3b8; font-size:11px; cursor:pointer;
+      transition:all 0.15s;
+    }
+    .qbtn:hover { border-color:#7c3aed; color:#c4b5fd; }
+
+    /* ── Spinner ── */
+    .spinner-wrap { text-align:center; padding:24px; display:none; }
+    .spinner { width:36px; height:36px; border:3px solid #1e293b; border-top-color:#7c3aed; border-radius:50%; animation:spin 0.7s linear infinite; margin:0 auto 10px; }
+    .agents-progress { display:flex; gap:10px; justify-content:center; margin-top:12px; flex-wrap:wrap; }
+    .agent-pill {
+      padding:4px 12px; border-radius:20px; font-size:11px;
+      border:1px solid #334155; color:var(--subtle); transition:all 0.3s;
+    }
+    .agent-pill.done { border-color:#22c55e; color:#86efac; background:rgba(34,197,94,0.1); }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    /* ── Result card ── */
+    #result { margin-top:24px; display:none; }
+    .verdict-card {
+      padding:22px; border-radius:14px;
+      border-left:5px solid; background:rgba(15,23,42,0.85);
+      animation: fadeUp 0.4s ease-out;
+    }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .verdict-true     { border-color:#22c55e; }
+    .verdict-mislead  { border-color:#ef4444; }
+    .verdict-unverified{ border-color:#f59e0b; }
+
+    .verdict-label { font-size:1.5rem; font-weight:800; margin-bottom:6px; }
+    .verdict-true .verdict-label     { color:#4ade80; }
+    .verdict-mislead .verdict-label  { color:#f87171; }
+    .verdict-unverified .verdict-label{ color:#fbbf24; }
+
+    .reason { color:#cbd5e1; line-height:1.65; font-size:0.95rem; margin-bottom:16px; }
+
+    .conf-row { display:flex; justify-content:space-between; font-size:12px; color:#64748b; margin-bottom:6px; }
+    .conf-bar { height:6px; background:#1e293b; border-radius:3px; overflow:hidden; margin-bottom:16px; }
+    .conf-fill { height:100%; border-radius:3px; width:0%; transition:width 0.9s ease; }
+    .verdict-true .conf-fill     { background:linear-gradient(90deg,#16a34a,#4ade80); }
+    .verdict-mislead .conf-fill  { background:linear-gradient(90deg,#dc2626,#f87171); }
+    .verdict-unverified .conf-fill{ background:linear-gradient(90deg,#d97706,#fbbf24); }
+
+    /* ── Agent trace ── */
+    .section-title {
+      font-size:10px; text-transform:uppercase; letter-spacing:1.2px;
+      color:#475569; margin:18px 0 8px;
+    }
+    .agent-trace { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .trace-card {
+      background:rgba(15,23,42,0.9); border:1px solid #1e293b;
+      border-radius:10px; padding:12px;
+    }
+    .trace-name { font-size:11px; color:#7c3aed; font-weight:700; margin-bottom:4px; }
+    .trace-val  { font-size:12px; color:#94a3b8; line-height:1.5; }
+    .trace-good { color:#4ade80; }
+    .trace-warn { color:#fbbf24; }
+    .trace-bad  { color:#f87171; }
+
+    /* ── Flags ── */
+    .flags-wrap { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .flag-pill {
+      padding:3px 9px; border-radius:5px; font-size:11px;
+      background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); color:#fca5a5;
+    }
+    .boost-pill {
+      padding:3px 9px; border-radius:5px; font-size:11px;
+      background:rgba(34,197,94,0.1); border:1px solid rgba(34,197,94,0.3); color:#86efac;
+    }
+
+    /* ── Sources ── */
+    .source-item {
+      background:rgba(15,23,42,0.9); border:1px solid #1e293b;
+      border-radius:10px; padding:12px; margin-bottom:6px;
+      display:flex; justify-content:space-between; align-items:flex-start; gap:10px;
+    }
+    .source-meta { flex:1; }
+    .source-name { font-size:12px; color:#a78bfa; font-weight:700; }
+    .source-title{ font-size:12px; color:#64748b; margin-top:2px; }
+    .source-trust{ font-size:11px; padding:2px 8px; border-radius:10px; white-space:nowrap; }
+    .trust-high  { background:rgba(34,197,94,0.12); color:#4ade80; }
+    .trust-mid   { background:rgba(245,158,11,0.12); color:#fbbf24; }
+    .trust-low   { background:rgba(100,116,139,0.12); color:#94a3b8; }
+    .source-link { font-size:11px; color:#6366f1; text-decoration:none; display:block; margin-top:4px; }
+    .source-link:hover { color:#a78bfa; }
+
+    /* ── Entities ── */
+    .tag {
+      display:inline-block; background:#1e293b; border:1px solid #334155;
+      border-radius:5px; padding:2px 9px; font-size:11px; color:#94a3b8; margin:2px;
+    }
+
+    .meta-row { font-size:11px; color:#475569; margin-top:14px; padding-top:12px; border-top:1px solid #1e293b; }
+
+    footer { margin-top:30px; color:#334155; font-size:0.85rem; text-align:center; line-height:1.8; }
+    footer b { color:#475569; }
+  </style>
+</head>
+<body>
+<div class="glass">
+  <h1>🔍 AI <span>Rumor Detector</span></h1>
+  <p class="subtitle">Multi-agent fact verification · AWS Comprehend · Claude AI · Live News</p>
+
+  <div class="badge-row">
+    <span class="badge badge-blue">4 AI Agents</span>
+    <span class="badge badge-purple">Claude Judge</span>
+    <span class="badge badge-teal">AWS Comprehend NLP</span>
+    <span class="badge badge-green">Live NewsAPI</span>
+  </div>
+
+  <textarea id="text" placeholder="Paste any news headline, claim or rumor here..." oninput="updateChar()"></textarea>
+  <div class="char-count"><span id="char-count">0</span> / 500 characters</div>
+
+  <button id="analyze-btn" onclick="analyze()">Analyze with AI Agents</button>
+
+  <div class="quick-tests">
+    <span class="qlabel">Quick test:</span>
+    <button class="qbtn" onclick="fill('Oracle fired hundreds of employees in 2025')">Oracle layoffs</button>
+    <button class="qbtn" onclick="fill('BREAKING: Government hiding secret cure for cancer, share before deleted!')">Secret cure rumor</button>
+    <button class="qbtn" onclick="fill('WHO confirms COVID vaccines are safe and effective according to peer-reviewed studies')">WHO vaccines</button>
+    <button class="qbtn" onclick="fill('Elon Musk is dead after car accident in 2025')">Death claim</button>
+  </div>
+
+  <div class="spinner-wrap" id="spinner">
+    <div class="spinner"></div>
+    <div style="color:#64748b;font-size:12px;margin-bottom:12px">Running specialist agents in parallel...</div>
+    <div class="agents-progress">
+      <span class="agent-pill" id="p-news">News agent</span>
+      <span class="agent-pill" id="p-wiki">Wiki agent</span>
+      <span class="agent-pill" id="p-nlp">Comprehend NLP</span>
+      <span class="agent-pill" id="p-pat">Pattern agent</span>
+      <span class="agent-pill" id="p-judge">Claude judge</span>
+    </div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<footer>
+  Developed by <b>Yathin</b> · KL University B.Tech CSE<br>
+  Multi-Agent Architecture · AWS Lambda · Comprehend · DynamoDB · S3 · CloudFront
+</footer>
+
+<script>
+  const API_URL = 'https://2csb1z8ele.execute-api.ap-south-1.amazonaws.com/prod/analyze';
+
+  function fill(t) {
+    document.getElementById('text').value = t;
+    updateChar();
+  }
+
+  function updateChar() {
+    const l = document.getElementById('text').value.length;
+    document.getElementById('char-count').textContent = l;
+  }
+
+  // Animate agent pills to show progress
+  function animateAgents() {
+    const order = ['p-news','p-wiki','p-nlp','p-pat','p-judge'];
+    const delays = [800, 1400, 1900, 2400, 3200];
+    order.forEach((id, i) => {
+      setTimeout(() => {
+        document.getElementById(id)?.classList.add('done');
+      }, delays[i]);
+    });
+  }
+
+  async function analyze() {
+    const btn  = document.getElementById('analyze-btn');
+    const text = document.getElementById('text').value.trim();
+    if (!text) return alert('Please enter a claim to analyze.');
+
+    btn.textContent = 'Analyzing...';
+    btn.disabled    = true;
+    document.getElementById('result').style.display   = 'none';
+    document.getElementById('spinner').style.display  = 'block';
+
+    // Reset pills
+    document.querySelectorAll('.agent-pill').forEach(p => p.classList.remove('done'));
+    animateAgents();
+
+    try {
+      const res  = await fetch(API_URL, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ text }),
+      });
+      const data = await res.json();
+      renderResult(data);
+    } catch(err) {
+      document.getElementById('result').style.display = 'block';
+      document.getElementById('result').innerHTML = `
+        <div style="padding:20px;border-radius:12px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:#f87171;font-size:13px;">
+          API connection failed. Check your AWS Gateway endpoint URL.
+        </div>`;
+    }
+
+    document.getElementById('spinner').style.display = 'none';
+    btn.textContent = 'Analyze with AI Agents';
+    btn.disabled    = false;
+  }
+
+  function trustLabel(score) {
+    if (!score) return ['trust-low','Unknown'];
+    if (score >= 0.80) return ['trust-high', `${Math.round(score*100)}% trust`];
+    if (score >= 0.60) return ['trust-mid',  `${Math.round(score*100)}% trust`];
+    return ['trust-low', `${Math.round(score*100)}% trust`];
+  }
+
+  function renderResult(data) {
+    const box = document.getElementById('result');
+    box.style.display = 'block';
+
+    const v = data.verdict || 'UNVERIFIED';
+    const cls = v === 'LIKELY_TRUE' ? 'verdict-true'
+              : v === 'MISLEADING'  ? 'verdict-mislead'
+              : 'verdict-unverified';
+    const label = v === 'LIKELY_TRUE' ? '✅ Likely True'
+                : v === 'MISLEADING'  ? '🚨 Misleading'
+                : '⚠️ Unverified';
+
+    const pct = Math.round((data.confidence || 0) * 100);
+
+    // Agent trace cards
+    const trace = data.agent_trace || {};
+    const newsFound = trace.news_agent?.articles_found || 0;
+    const wikiChecked = trace.wiki_agent?.entities_checked || 0;
+    const wikiContra = trace.wiki_agent?.contradictions || 0;
+    const sentiment = trace.comprehend_agent?.sentiment || data.sentiment || 'N/A';
+    const flags = (trace.pattern_agent?.flags || []);
+    const boosters = (trace.pattern_agent?.boosters || []);
+    const judgeModel = trace.judge || 'unknown';
+    const manip = Math.round((data.manipulation_score || 0) * 100);
+
+    const sentColor = sentiment === 'NEGATIVE' ? 'trace-bad'
+                    : sentiment === 'POSITIVE'  ? 'trace-good'
+                    : 'trace-val';
+    const newsColor = newsFound >= 3 ? 'trace-good' : newsFound >= 1 ? 'trace-warn' : 'trace-bad';
+    const contraColor = wikiContra > 0 ? 'trace-bad' : 'trace-good';
+    const manipColor = manip >= 50 ? 'trace-bad' : manip >= 20 ? 'trace-warn' : 'trace-good';
+
+    // Sources HTML
+    const sourcesHtml = (data.sources || []).map(s => {
+      const [tc, tl] = trustLabel(s.trust_score);
+      return `<div class="source-item">
+        <div class="source-meta">
+          <div class="source-name">${s.name}</div>
+          <div class="source-title">${s.title || ''}</div>
+          ${s.url ? `<a class="source-link" href="${s.url}" target="_blank">Read article →</a>` : ''}
+        </div>
+        <span class="source-trust ${tc}">${tl}</span>
+      </div>`;
+    }).join('');
+
+    // Entities
+    const entHtml = (data.entities || []).length
+      ? (data.entities || []).map(e => `<span class="tag">${e}</span>`).join('')
+      : '<span style="color:#475569;font-size:12px">None detected</span>';
+
+    // Flags
+    const flagsHtml = flags.length
+      ? flags.map(f => `<span class="flag-pill">${f}</span>`).join('')
+      : '<span style="color:#475569;font-size:12px">None</span>';
+
+    const boostersHtml = boosters.length
+      ? boosters.map(b => `<span class="boost-pill">${b}</span>`).join('')
+      : '<span style="color:#475569;font-size:12px">None</span>';
+
+    // Key flags from judge
+    const keyFlagsHtml = (data.key_flags || []).length
+      ? (data.key_flags || []).map(f => `<span class="flag-pill">${f}</span>`).join('')
+      : '';
+
+    const evidenceQuality = data.evidence_quality || 'LOW';
+    const eqColor = evidenceQuality === 'HIGH' ? 'trace-good'
+                  : evidenceQuality === 'MEDIUM' ? 'trace-warn' : 'trace-bad';
+
+    box.innerHTML = `
+      <div class="verdict-card ${cls}">
+        <div class="verdict-label">${label}</div>
+        <div class="reason">${data.reason || 'No reason provided.'}</div>
+
+        ${keyFlagsHtml ? `<div class="flags-wrap" style="margin-bottom:14px">${keyFlagsHtml}</div>` : ''}
+
+        <div class="conf-row">
+          <span>AI confidence score</span>
+          <span>${pct}% · Evidence quality: <span class="${eqColor}">${evidenceQuality}</span></span>
+        </div>
+        <div class="conf-bar"><div class="conf-fill" id="cbar"></div></div>
+
+        <div class="section-title">Agent reasoning trail</div>
+        <div class="agent-trace">
+          <div class="trace-card">
+            <div class="trace-name">News agent</div>
+            <div class="trace-val">Articles found: <span class="${newsColor}">${newsFound}</span></div>
+          </div>
+          <div class="trace-card">
+            <div class="trace-name">Wikipedia agent</div>
+            <div class="trace-val">
+              Entities checked: ${wikiChecked}<br>
+              Contradictions: <span class="${contraColor}">${wikiContra}</span>
+            </div>
+          </div>
+          <div class="trace-card">
+            <div class="trace-name">Comprehend NLP</div>
+            <div class="trace-val">Sentiment: <span class="${sentColor}">${sentiment}</span><br>
+              Entities: ${trace.comprehend_agent?.entities_count || 0}
+            </div>
+          </div>
+          <div class="trace-card">
+            <div class="trace-name">Pattern agent</div>
+            <div class="trace-val">Manipulation: <span class="${manipColor}">${manip}%</span></div>
+          </div>
+        </div>
+
+        <div class="section-title">Red flags detected</div>
+        <div class="flags-wrap">${flagsHtml}</div>
+
+        <div class="section-title">Credibility signals</div>
+        <div class="flags-wrap">${boostersHtml}</div>
+
+        ${sourcesHtml ? `<div class="section-title">Sources consulted</div>${sourcesHtml}` : ''}
+
+        <div class="section-title">Detected entities (AWS Comprehend)</div>
+        <div>${entHtml}</div>
+
+        <div class="meta-row">
+          Judge model: <b>${judgeModel}</b> &nbsp;|&nbsp;
+          Cached: <b>${data.cached ? 'Yes' : 'No'}</b> &nbsp;|&nbsp;
+          Verified at ${new Date().toLocaleTimeString()}
+          ${data.cached ? '&nbsp;|&nbsp;<span style="color:#4ade80">⚡ Instant from cache</span>' : ''}
+        </div>
+      </div>`;
+
+    setTimeout(() => {
+      const el = document.getElementById('cbar');
+      if (el) el.style.width = pct + '%';
+    }, 150);
+  }
+</script>
+</body>
+</html>
